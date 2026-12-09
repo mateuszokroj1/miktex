@@ -1,0 +1,127 @@
+name: vcpkg package
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vcpkg-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: ${{ matrix.triplet }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            triplet: x64-windows
+            vcpkg_executable: vcpkg.exe
+          - os: ubuntu-24.04
+            triplet: x64-linux
+            vcpkg_executable: vcpkg
+          - os: macos-14
+            triplet: arm64-osx
+            vcpkg_executable: vcpkg
+    env:
+      VCPKG_DOWNLOADS: ${{ github.workspace }}/.vcpkg-downloads
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          ref: 0b88aacde46a853151730fbe7d0b7ee45f4b6864
+          path: vcpkg
+
+      - name: Prepare download cache
+        shell: bash
+        run: mkdir -p .vcpkg-downloads
+
+      - name: Cache vcpkg source downloads
+        uses: actions/cache@v4
+        with:
+          path: .vcpkg-downloads
+          key: vcpkg-downloads-${{ runner.os }}-${{ matrix.triplet }}-${{ hashFiles('vcpkg-configuration.json', 'ports/miktex/vcpkg.json') }}
+          restore-keys: |
+            vcpkg-downloads-${{ runner.os }}-${{ matrix.triplet }}-
+
+      - name: Bootstrap vcpkg
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+
+      - name: Bootstrap vcpkg
+        if: runner.os != 'Windows'
+        shell: bash
+        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+      - name: Build and install the MiKTeX port
+        shell: bash
+        run: ./vcpkg/${{ matrix.vcpkg_executable }} install miktex --classic --overlay-ports=ports --triplet=${{ matrix.triplet }}
+
+      - name: Verify package contents and create archive
+        shell: bash
+        run: |
+          python - "vcpkg/packages/miktex_${{ matrix.triplet }}" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          package = Path(sys.argv[1])
+          if not (package / "include").is_dir() or not (package / "lib").is_dir():
+              raise SystemExit(f"Missing library or header directory in {package}")
+
+          files = [path for path in package.rglob("*") if path.is_file()]
+          tests = [
+              path for path in files
+              if any(part.lower() in {"test", "tests"} for part in path.relative_to(package).parts)
+              or re.search(r"(^|[._-])tests?([._-]|$)", path.name, re.IGNORECASE)
+          ]
+          applications = [
+              path for path in files
+              if path.suffix.lower() == ".exe"
+              or (
+                  "bin" in path.relative_to(package).parts
+                  and path.suffix.lower() not in {".dll", ".pdb", ".dylib"}
+                  and ".so" not in path.name.lower()
+              )
+          ]
+          if tests or applications:
+              raise SystemExit(f"Unexpected test/application files: {tests + applications}")
+
+          print(f"Verified {len(files)} package files; no applications or tests found.")
+          PY
+          tar -czf "miktex-${{ matrix.triplet }}.tar.gz" -C "vcpkg/packages/miktex_${{ matrix.triplet }}" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miktex-package-${{ matrix.triplet }}
+          path: miktex-${{ matrix.triplet }}.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: miktex-package-*
+          path: release-assets
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*.tar.gz
+          generate_release_notes: true

@@ -27,3 +27,7 @@ used by MiKTeX applications and TeX engines are available through the optional
 ```powershell
 vcpkg install "miktex[application-dependencies]" --classic --overlay-ports="C:\path\to\miktex\ports" --triplet x64-windows
 ```
+
+The GitHub Actions workflow builds and validates the package for Windows,
+Linux, and macOS. It uploads platform archives for each run and attaches them
+to GitHub Releases when a `v*` tag is pushed.
