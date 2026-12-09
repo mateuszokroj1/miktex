@@ -16,6 +16,7 @@
 #include <Windows.h>
 #include <VersionHelpers.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <strsafe.h>
 #include <wininet.h>
 

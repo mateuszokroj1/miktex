@@ -151,21 +151,25 @@ if(MIKTEX_NATIVE_WINDOWS)
   )
 endif()
 
-add_executable(dviscan ${dviscan_sources})
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+  add_executable(dviscan ${dviscan_sources})
 
-set_property(TARGET dviscan PROPERTY FOLDER ${MIKTEX_CURRENT_FOLDER})
+  set_property(TARGET dviscan PROPERTY FOLDER ${MIKTEX_CURRENT_FOLDER})
 
-add_dependencies(dviscan ${dvi_dll_name})
+  add_dependencies(dviscan ${dvi_dll_name})
 
-target_link_libraries(dviscan
-  ${app_dll_name}
-  ${core_dll_name}
-  ${dvi_dll_name}
-  ${getopt_dll_name}
-  miktex-popt-wrapper
-)
+  target_link_libraries(dviscan
+    ${app_dll_name}
+    ${core_dll_name}
+    ${dvi_dll_name}
+    ${getopt_dll_name}
+    miktex-popt-wrapper
+  )
 
-install(TARGETS ${dvi_dll_name} dviscan
+  install(TARGETS dviscan DESTINATION "${MIKTEX_BINARY_DESTINATION_DIR}")
+endif()
+
+install(TARGETS ${dvi_dll_name}
     ARCHIVE DESTINATION "${MIKTEX_LIBRARY_DESTINATION_DIR}"
     LIBRARY DESTINATION "${MIKTEX_LIBRARY_DESTINATION_DIR}"
     RUNTIME DESTINATION "${MIKTEX_BINARY_DESTINATION_DIR}"

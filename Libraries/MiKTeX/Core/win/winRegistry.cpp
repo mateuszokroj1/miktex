@@ -21,6 +21,8 @@
 
 #include "config.h"
 
+#include <shlwapi.h>
+
 #include <fmt/format.h>
 #include <fmt/ostream.h>
 #include <fmt/xchar.h>

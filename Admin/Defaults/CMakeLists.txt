@@ -27,11 +27,20 @@ foreach(d ${all_defaults_cmake})
         ${CMAKE_CURRENT_BINARY_DIR}/${fn}.defaults
         NEWLINE_STYLE UNIX
     )
+    if(MIKTEX_VCPKG_PACKAGE_ONLY AND WIN32)
+        set(cfg_runtime_path
+            "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin;${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin;$ENV{PATH}"
+        )
+        string(REPLACE ";" "\\;" cfg_runtime_path "${cfg_runtime_path}")
+        set(cfg_command "${CMAKE_COMMAND};-E;env;PATH=${cfg_runtime_path};$<TARGET_FILE:cfg>")
+    else()
+        set(cfg_command cfg)
+    endif()
     add_custom_command(
         OUTPUT
             ${CMAKE_BINARY_DIR}/include/miktex/${fn}.defaults.h
         COMMAND
-            cfg
+            ${cfg_command}
                 --print-classes
                 ${CMAKE_CURRENT_BINARY_DIR}/${fn}.defaults
                 > ${fn}.defaults.h

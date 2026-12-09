@@ -1,0 +1,70 @@
+{
+  "name": "miktex",
+  "version-string": "26.5.0",
+  "port-version": 1,
+  "description": "MiKTeX libraries and development headers",
+  "homepage": "https://miktex.org",
+  "dependencies": [
+    "boost-locale",
+    "bzip2",
+    "curl",
+    "expat",
+    "fmt",
+    {
+      "name": "getopt-win32",
+      "platform": "windows"
+    },
+    {
+      "name": "gettext",
+      "host": true,
+      "features": [
+        "tools"
+      ]
+    },
+    "liblzma",
+    "libmspack",
+    "libpopt",
+    "log4cxx",
+    "nlohmann-json",
+    "openssl",
+    "uriparser",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    "zlib"
+  ],
+  "features": {
+    "application-dependencies": {
+      "description": "Dependencies used by MiKTeX applications and TeX engines, which are not packaged by this port",
+      "dependencies": [
+        "cairo",
+        "fontconfig",
+        "freetype",
+        "fribidi",
+        "graphite2",
+        {
+          "name": "harfbuzz",
+          "features": [
+            "icu"
+          ]
+        },
+        "hunspell",
+        {
+          "name": "libgd",
+          "default-features": false
+        },
+        "libjpeg-turbo",
+        "libpng",
+        "pixman",
+        {
+          "name": "poppler",
+          "features": [
+            "private-api"
+          ]
+        },
+        "zziplib"
+      ]
+    }
+  }
+}

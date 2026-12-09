@@ -72,6 +72,8 @@ project(${MIKTEX_PRODUCT_TAG}
     VERSION ${miktex_project_version}
 )
 
+include(CTest)
+
 ###############################################################################
 ## global C/C++ options
 
@@ -180,6 +182,12 @@ option(
     MIKTEX_SELF_CONTAINED
     "Build and install a self-contained MiKTeX distribution."
     ${MIKTEX_SELF_CONTAINED_DEFAULT}
+)
+
+option(
+    MIKTEX_VCPKG_PACKAGE_ONLY
+    "Build only MiKTeX libraries and headers for the vcpkg package."
+    FALSE
 )
 
 option(
@@ -626,6 +634,49 @@ option(
     TRUE
 )
 
+if(MIKTEX_VCPKG_PACKAGE_ONLY)
+    set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG Release)
+    set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
+    option(
+        MIKTEX_VCPKG_APPLICATION_DEPENDENCIES
+        "Enable dependencies used by MiKTeX applications and TeX engines."
+        OFF
+    )
+    foreach(dependency IN ITEMS
+        APR APRUTIL BOOST BZIP2 CURL EXPAT FMT LOG4CXX LZMA MSPACK
+        OPENGL OPENSSL_CRYPTO POPT URIPARSER ZLIB
+    )
+        set(USE_SYSTEM_${dependency} ON CACHE BOOL "Use vcpkg-provided ${dependency}." FORCE)
+    endforeach()
+    set(vcpkg_application_dependencies
+        CAIRO FONTCONFIG FREETYPE2 FRIBIDI GD GRAPHITE2 HARFBUZZ
+        HARFBUZZ_ICU HARFBUZZ_SUBSET HUNSPELL ICU JPEG PIXMAN PNG POPPLER ZZIP
+    )
+    if(MIKTEX_VCPKG_APPLICATION_DEPENDENCIES)
+        foreach(dependency IN LISTS vcpkg_application_dependencies)
+            set(USE_SYSTEM_${dependency} ON CACHE BOOL "Use vcpkg-provided ${dependency}." FORCE)
+        endforeach()
+    else()
+        foreach(dependency IN LISTS vcpkg_application_dependencies)
+            set(USE_SYSTEM_${dependency} OFF CACHE BOOL "Not needed for the vcpkg library package." FORCE)
+        endforeach()
+    endif()
+    set(USE_SYSTEM_GMP OFF CACHE BOOL "GMP is only used by applications." FORCE)
+    set(USE_SYSTEM_MPFR OFF CACHE BOOL "MPFR is only used by applications." FORCE)
+    set(USE_SYSTEM_MPFI OFF CACHE BOOL "MPFI is only used by applications." FORCE)
+
+    foreach(option_name IN ITEMS
+        WITH_ASYMPTOTE WITH_BOOTSTRAPPING WITH_COM WITH_CONFIG_FILES
+        WITH_MIKTEX_API_DOC WITH_MIKTEX_DOC WITH_MPC WITH_SCRIPTS
+        WITH_STANDALONE_SETUP WITH_TPMS WITH_UI_MFC WITH_UI_QT WITH_MAN_PAGES
+    )
+        set(${option_name} OFF CACHE BOOL "Disabled for the vcpkg library package." FORCE)
+    endforeach()
+    set(BUILD_TESTING OFF CACHE BOOL "Tests are excluded from the vcpkg package." FORCE)
+    set(INSTALL_MIKTEX_HEADERS ON CACHE BOOL "Install headers for the vcpkg package." FORCE)
+    find_program(MSGFMT_EXECUTABLE NAMES msgfmt REQUIRED)
+endif()
+
 if(WITH_ASYMPTOTE AND MIKTEX_NATIVE_WINDOWS)
     set(USE_SYSTEM_OPENGL TRUE)
 endif()
@@ -936,6 +987,20 @@ include(SourcePaths)
 include(UseStaticCRT)
 include(IgnoreWarnings)
 
+if(MIKTEX_VCPKG_PACKAGE_ONLY)
+    find_package(nlohmann_json CONFIG REQUIRED)
+    if(WIN32)
+        find_package(getopt CONFIG REQUIRED)
+        if(TARGET getopt::getopt_shared)
+            set(getopt_dll_name getopt::getopt_shared)
+        else()
+            set(getopt_dll_name getopt::getopt_static)
+        endif()
+    endif()
+    set(nlohmann_json_dll_name nlohmann_json::nlohmann_json)
+    set(nlohmann_json_lib_name nlohmann_json::nlohmann_json)
+endif()
+
 ###############################################################################
 ## build sandbox
 
@@ -1044,71 +1109,75 @@ if(MIKTEX_NATIVE_WINDOWS)
     endif()
 endif()
 
-set(required_programs
-    cat
-    diff
-    msgfmt
-    msgmerge
-    sed
-    xgettext
-    xsltproc
-)
-
-if(WITH_MIKTEX_API_DOC)
-    list(APPEND required_programs
-        doxygen
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+    set(required_programs
+        cat
+        diff
+        msgfmt
+        msgmerge
+        sed
+        xgettext
+        xsltproc
     )
-endif()
 
-if(WITH_MIKTEX_DOC)
-    list(APPEND required_programs
-        pandoc
-    )
-endif()
-
-if(WITH_UI_MFC)
-    list(APPEND required_programs
-        hhc
-        makehm
-    )
-endif()
-
-if(MSVC)
-    list(APPEND required_programs
-        mc
-        midl
-        mt
-    )
-endif()
-
-if(WITH_BOOTSTRAPPING)
-    list(APPEND required_programs
-        curl
-    )
-endif()
-
-foreach(p ${required_programs})
-    string(TOUPPER "${p}" p_u)
-    find_program(${p_u}_EXECUTABLE NAMES ${p})
-    if(NOT ${p_u}_EXECUTABLE)
-        message(FATAL_ERROR "The program ${p} could not be found.")
+    if(WITH_MIKTEX_API_DOC)
+        list(APPEND required_programs
+            doxygen
+        )
     endif()
-endforeach()
 
-if(WITH_MIKTEX_DOC)
-    if(MIKTEX_NATIVE_WINDOWS)
-        set(fop_name fop.cmd)
-    else()
-        set(fop_name fop)
+    if(WITH_MIKTEX_DOC)
+        list(APPEND required_programs
+            pandoc
+        )
     endif()
-    find_program(FOP_EXECUTABLE NAMES ${fop_name})
-    if(NOT FOP_EXECUTABLE)
-        message(FATAL_ERROR "The program ${fop_name} could not be found.")
+
+    if(WITH_UI_MFC)
+        list(APPEND required_programs
+            hhc
+            makehm
+        )
+    endif()
+
+    if(MSVC)
+        list(APPEND required_programs
+            mc
+            midl
+            mt
+        )
+    endif()
+
+    if(WITH_BOOTSTRAPPING)
+        list(APPEND required_programs
+            curl
+        )
+    endif()
+
+    foreach(p ${required_programs})
+        string(TOUPPER "${p}" p_u)
+        find_program(${p_u}_EXECUTABLE NAMES ${p})
+        if(NOT ${p_u}_EXECUTABLE)
+            message(FATAL_ERROR "The program ${p} could not be found.")
+        endif()
+    endforeach()
+
+    if(WITH_MIKTEX_DOC)
+        if(MIKTEX_NATIVE_WINDOWS)
+            set(fop_name fop.cmd)
+        else()
+            set(fop_name fop)
+        endif()
+        find_program(FOP_EXECUTABLE NAMES ${fop_name})
+        if(NOT FOP_EXECUTABLE)
+            message(FATAL_ERROR "The program ${fop_name} could not be found.")
+        endif()
     endif()
 endif()
 
-find_package(BISON REQUIRED)
-find_package(FLEX REQUIRED)
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+    find_package(BISON REQUIRED)
+    find_package(FLEX REQUIRED)
+endif()
 #not needed: find_package(ImageMagick REQUIRED)
 #not needed: find_package(PythonInterp REQUIRED)
 find_package(Threads REQUIRED)
@@ -1300,6 +1369,27 @@ if(USE_SYSTEM_ZZIP)
     find_package(ZZIP REQUIRED)
 endif()
 
+if(MIKTEX_VCPKG_PACKAGE_ONLY)
+    get_property(imported_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+    foreach(imported_target IN LISTS imported_targets)
+        get_target_property(aliased_target "${imported_target}" ALIASED_TARGET)
+        if(aliased_target)
+            set(imported_target "${aliased_target}")
+        endif()
+        get_target_property(is_imported "${imported_target}" IMPORTED)
+        if(is_imported)
+            get_target_property(debug_location "${imported_target}" IMPORTED_LOCATION_DEBUG)
+            get_target_property(release_location "${imported_target}" IMPORTED_LOCATION_RELEASE)
+            get_target_property(debug_implib "${imported_target}" IMPORTED_IMPLIB_DEBUG)
+            get_target_property(release_implib "${imported_target}" IMPORTED_IMPLIB_RELEASE)
+            if((debug_location AND release_location) OR (debug_implib AND release_implib))
+                set_property(TARGET "${imported_target}" PROPERTY MAP_IMPORTED_CONFIG_DEBUG Release)
+                set_property(TARGET "${imported_target}" PROPERTY MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
+            endif()
+        endif()
+    endforeach()
+endif()
+
 if(MSVC)
     set(HAVE_PRAGMA_ONCE TRUE)
 endif()
@@ -1333,6 +1423,9 @@ check_function_exists(getcwd HAVE_GETCWD)
 check_function_exists(getenv HAVE_GETENV)
 check_function_exists(geteuid HAVE_GETEUID)
 check_function_exists(getopt_long HAVE_GETOPT_LONG)
+if(MIKTEX_VCPKG_PACKAGE_ONLY AND WIN32)
+    set(HAVE_GETOPT_LONG TRUE)
+endif()
 check_function_exists(getpagesize HAVE_GETPAGESIZE)
 check_function_exists(getpid HAVE_GETPID)
 check_function_exists(getprogname HAVE_GETPROGNAME)
@@ -1594,15 +1687,10 @@ configure_file(
 ## base libraries (on which other libraries depend on) must be defined early
 
 if(USE_SYSTEM_ZLIB)
-    get_filename_component(suffix ${ZLIB_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::ZLIB SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::ZLIB STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::ZLIB INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::ZLIB
         PROPERTIES
-        IMPORTED_LOCATION "${ZLIB_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES ZLIB::ZLIB
         INTERFACE_COMPILE_DEFINITIONS "HAVE_LIBZ=1;HAVE_ZLIB=1;HAVE_ZLIB_H=1;HAVE_ZLIB_COMPRESS2=1"
         INTERFACE_INCLUDE_DIRECTORIES "${ZLIB_INCLUDE_DIRS}"
     )
@@ -1643,42 +1731,32 @@ else()
 endif()
 
 if(USE_SYSTEM_BZIP2)
-    get_filename_component(suffix ${BZIP2_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::BZIP2 SHARED IMPORTED)
-        set(bzip2_dll_name MiKTeX::Imported::BZIP2)
-    else()
-        add_library(MiKTeX::Imported::BZIP2 STATIC IMPORTED)
-        set(bzip2_lib_name MiKTeX::Imported::BZIP2)
-    endif()
+    add_library(MiKTeX::Imported::BZIP2 INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::BZIP2
         PROPERTIES
-        IMPORTED_LOCATION "${BZIP2_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES BZip2::BZip2
         INTERFACE_INCLUDE_DIRECTORIES "${BZIP2_INCLUDE_DIR}"
     )
 else()  
     add_subdirectory(${MIKTEX_REL_BZIP2_DIR})
 endif()
 
-if(MIKTEX_NATIVE_WINDOWS)
+if(MIKTEX_NATIVE_WINDOWS AND NOT MIKTEX_VCPKG_PACKAGE_ONLY)
     add_subdirectory(${MIKTEX_REL_FREEGLUT_DIR})
 endif()
 
 if(USE_SYSTEM_FREETYPE2)
-    get_filename_component(suffix ${FREETYPE_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::FREETYPE2 SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::FREETYPE2 STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::FREETYPE2 INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::FREETYPE2
         PROPERTIES
-        IMPORTED_LOCATION "${FREETYPE_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES Freetype::Freetype
         INTERFACE_COMPILE_DEFINITIONS "HAVE_FT2BUILD_H=1;HAVE_LIBFREETYPE=1"
         INTERFACE_INCLUDE_DIRECTORIES "${FREETYPE_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_FREETYPE2_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_FREETYPE2_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_PIXMAN)
@@ -1694,25 +1772,24 @@ if(USE_SYSTEM_PIXMAN)
         INTERFACE_INCLUDE_DIRECTORIES "${PIXMAN_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_PIXMAN_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_PIXMAN_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_PNG)
-    get_filename_component(suffix ${PNG_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::PNG SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::PNG STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::PNG INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::PNG
         PROPERTIES
-        IMPORTED_LOCATION "${PNG_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES PNG::PNG
         INTERFACE_COMPILE_DEFINITIONS HAVE_LIBPNG=1
         INTERFACE_INCLUDE_DIRECTORIES "${PNG_INCLUDE_DIRS}"
         INTERFACE_LINK_LIBRARIES MiKTeX::Imported::ZLIB
     )
 else()
-    add_subdirectory(${MIKTEX_REL_PNG_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_PNG_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_CAIRO)
@@ -1730,19 +1807,16 @@ if(USE_SYSTEM_CAIRO)
             "MiKTeX::Imported::FREETYPE2;MiKTeX::Imported::PIXMAN;MiKTeX::Imported::PNG;MiKTeX::Imported::ZLIB;Threads::Threads"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_CAIRO_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_CAIRO_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_CURL)
-    get_filename_component(suffix ${CURL_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::CURL SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::CURL STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::CURL INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::CURL
         PROPERTIES
-        IMPORTED_LOCATION "${CURL_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES CURL::libcurl
         INTERFACE_INCLUDE_DIRECTORIES "${CURL_INCLUDE_DIRS}"
     )
 else()
@@ -1750,15 +1824,10 @@ else()
 endif()
 
 if(USE_SYSTEM_EXPAT)
-    get_filename_component(suffix ${EXPAT_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::EXPAT SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::EXPAT STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::EXPAT INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::EXPAT
         PROPERTIES
-        IMPORTED_LOCATION "${EXPAT_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES EXPAT::EXPAT
         INTERFACE_INCLUDE_DIRECTORIES "${EXPAT_INCLUDE_DIRS}"
     )
 else()
@@ -1766,15 +1835,10 @@ else()
 endif()
 
 if(USE_SYSTEM_FMT)
-    get_filename_component(suffix ${FMT_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::FMT SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::FMT STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::FMT INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::FMT
         PROPERTIES
-        IMPORTED_LOCATION "${FMT_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES fmt::fmt
         INTERFACE_INCLUDE_DIRECTORIES "${FMT_INCLUDE_DIRS}"
     )
 else()
@@ -1795,7 +1859,9 @@ if(USE_SYSTEM_FONTCONFIG)
         INTERFACE_INCLUDE_DIRECTORIES "${FONTCONFIG_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_FONTCONFIG_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_FONTCONFIG_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_FRIBIDI)
@@ -1811,7 +1877,9 @@ if(USE_SYSTEM_FRIBIDI)
         INTERFACE_INCLUDE_DIRECTORIES "${FRIBIDI_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_FRIBIDI_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_FRIBIDI_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_GLM)
@@ -1827,24 +1895,23 @@ if(USE_SYSTEM_GLM)
         INTERFACE_INCLUDE_DIRECTORIES "${GLM_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_GLM_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_GLM_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_JPEG)
-    get_filename_component(suffix ${JPEG_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::JPEG SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::JPEG STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::JPEG INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::JPEG
         PROPERTIES
-        IMPORTED_LOCATION "${JPEG_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES JPEG::JPEG
         INTERFACE_COMPILE_DEFINITIONS HAVE_LIBJPEG=1
         INTERFACE_INCLUDE_DIRECTORIES "${JPEG_INCLUDE_DIR}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_JPEG_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_JPEG_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_GD)
@@ -1860,7 +1927,9 @@ if(USE_SYSTEM_GD)
         INTERFACE_INCLUDE_DIRECTORIES "${GD_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_GD_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_GD_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_GMP)
@@ -1876,7 +1945,9 @@ if(USE_SYSTEM_GMP)
         INTERFACE_INCLUDE_DIRECTORIES "${GMP_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_GMP_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_GMP_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_GRAPHITE2)
@@ -1892,7 +1963,9 @@ if(USE_SYSTEM_GRAPHITE2)
         INTERFACE_INCLUDE_DIRECTORIES "${GRAPHITE2_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_GRAPHITE2_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_GRAPHITE2_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_HARFBUZZ)
@@ -1913,7 +1986,9 @@ if(USE_SYSTEM_HARFBUZZ)
         IMPORTED_LOCATION "${HARFBUZZ_SUBSET_LIBRARY}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_HARFBUZZ_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_HARFBUZZ_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_HARFBUZZ_ICU)
@@ -1945,19 +2020,16 @@ if(USE_SYSTEM_HUNSPELL)
         INTERFACE_INCLUDE_DIRECTORIES "${HUNSPELL_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_HUNSPELL_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_HUNSPELL_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_LOG4CXX)
-    get_filename_component(suffix ${LOG4CXX_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::LOG4CXX SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::LOG4CXX STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::LOG4CXX INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::LOG4CXX
         PROPERTIES
-        IMPORTED_LOCATION "${LOG4CXX_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES "${LOG4CXX_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${LOG4CXX_INCLUDE_DIRS}"
     )
 else()
@@ -1965,15 +2037,10 @@ else()
 endif()
 
 if(USE_SYSTEM_LZMA)
-    get_filename_component(suffix ${LIBLZMA_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::LZMA SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::LZMA STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::LZMA INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::LZMA
         PROPERTIES
-        IMPORTED_LOCATION "${LIBLZMA_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES LibLZMA::LibLZMA
         INTERFACE_INCLUDE_DIRECTORIES "${LIBLZMA_INCLUDE_DIRS}"
     )
 else()
@@ -1993,7 +2060,9 @@ if(USE_SYSTEM_MPFR)
         INTERFACE_INCLUDE_DIRECTORIES "${MPFR_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_MPFR_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_MPFR_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_MPFI)
@@ -2009,19 +2078,16 @@ if(USE_SYSTEM_MPFI)
         INTERFACE_INCLUDE_DIRECTORIES "${MPFI_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_MPFI_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_MPFI_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_MSPACK)
-    get_filename_component(suffix ${MSPACK_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::MSPACK SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::MSPACK STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::MSPACK INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::MSPACK
         PROPERTIES
-        IMPORTED_LOCATION "${MSPACK_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES "${MSPACK_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${MSPACK_INCLUDE_DIRS}"
     )
 else()
@@ -2054,15 +2120,10 @@ if(USE_SYSTEM_OPENGL)
 endif()
 
 if(USE_SYSTEM_OPENSSL_CRYPTO)
-    get_filename_component(suffix ${OPENSSL_CRYPTO_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::OPENSSL::CRYPTO SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::OPENSSL::CRYPTO STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::OPENSSL::CRYPTO INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::OPENSSL::CRYPTO
         PROPERTIES
-        IMPORTED_LOCATION "${OPENSSL_CRYPTO_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES OpenSSL::Crypto
         INTERFACE_INCLUDE_DIRECTORIES "${OPENSSL_INCLUDE_DIR}"
     )
 elseif(WITH_LIBRESSL_CRYPTO)
@@ -2092,7 +2153,9 @@ if(USE_SYSTEM_POPPLER)
         )
     endif()
 else()
-    add_subdirectory(${MIKTEX_REL_POPPLER_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_POPPLER_DIR})
+    endif()
 endif()
 
 if(USE_SYSTEM_POPPLER_QT AND WITH_UI_QT)
@@ -2111,32 +2174,15 @@ else()
     #add_subdirectory(${MIKTEX_REL_POPPLER_DIR})
 endif()
 
-if(USE_SYSTEM_POPT)
-    get_filename_component(suffix ${POPT_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::POPT SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::POPT STATIC IMPORTED)
-    endif()
-    set_target_properties(MiKTeX::Imported::POPT
-        PROPERTIES
-        IMPORTED_LOCATION "${POPT_LIBRARY}"
-        INTERFACE_INCLUDE_DIRECTORIES "${POPT_INCLUDE_DIRS}"
-    )
-else()
+if(NOT USE_SYSTEM_POPT)
     add_subdirectory(${MIKTEX_REL_POPT_DIR})
 endif()
 
 if(USE_SYSTEM_URIPARSER)
-    get_filename_component(suffix ${URIPARSER_LIBRARY} EXT)
-    if (suffix STREQUAL CMAKE_SHARED_LIBRARY_SUFFIX)
-        add_library(MiKTeX::Imported::URIPARSER SHARED IMPORTED)
-    else()
-        add_library(MiKTeX::Imported::URIPARSER STATIC IMPORTED)
-    endif()
+    add_library(MiKTeX::Imported::URIPARSER INTERFACE IMPORTED)
     set_target_properties(MiKTeX::Imported::URIPARSER
         PROPERTIES
-        IMPORTED_LOCATION "${URIPARSER_LIBRARY}"
+        INTERFACE_LINK_LIBRARIES "${URIPARSER_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${URIPARSER_INCLUDE_DIRS}"
     )
 else()
@@ -2156,14 +2202,53 @@ if(USE_SYSTEM_ZZIP)
         INTERFACE_INCLUDE_DIRECTORIES "${ZZIP_INCLUDE_DIRS}"
     )
 else()
-    add_subdirectory(${MIKTEX_REL_ZZIP_DIR})
+    if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+        add_subdirectory(${MIKTEX_REL_ZZIP_DIR})
+    endif()
 endif()
 
 ###############################################################################
 ## add the MiKTeX components
 
-enable_testing()
+if(BUILD_TESTING)
+    enable_testing()
+endif()
 
+if(MIKTEX_VCPKG_PACKAGE_ONLY)
+    add_subdirectory(${MIKTEX_REL_POPT_WRAPPER_DIR})
+    add_subdirectory(${MIKTEX_REL_DEFAULTS_DIR})
+    add_subdirectory(${MIKTEX_REL_CFG_DIR})
+    add_subdirectory(${MIKTEX_REL_BUILD_TOOLS_ETC_DIR})
+    add_subdirectory(${MIKTEX_REL_CONFIG_DIR})
+    foreach(library_directory IN ITEMS
+        Libraries/3rd/md5
+        Libraries/MiKTeX/Configuration
+        Libraries/MiKTeX/Trace
+        Libraries/MiKTeX/Util
+        Libraries/MiKTeX/Core
+        Libraries/MiKTeX/Archive
+        Libraries/MiKTeX/Locale
+        Libraries/MiKTeX/Resources
+        Libraries/MiKTeX/Setup
+        Libraries/MiKTeX/PackageManager
+        Libraries/MiKTeX/App
+        Libraries/MiKTeX/KPathSeaEmulation
+        Libraries/MiKTeX/TeXAndFriends
+        Libraries/MiKTeX/Web2CEmulation
+    )
+        add_subdirectory(${library_directory})
+    endforeach()
+    if(MIKTEX_NATIVE_WINDOWS)
+        foreach(library_directory IN ITEMS
+            Libraries/MiKTeX/UTF8Wrap
+            Libraries/MiKTeX/UnxEmulation
+            Libraries/MiKTeX/Dib
+            Libraries/MiKTeX/Dvi
+        )
+            add_subdirectory(${library_directory})
+        endforeach()
+    endif()
+else()
 add_subdirectory(${MIKTEX_REL_APP_DIR})
 add_subdirectory(${MIKTEX_REL_ARCHIVE_DIR})
 add_subdirectory(${MIKTEX_REL_AUTOSP_DIR})
@@ -2312,6 +2397,7 @@ endif()
 
 if(WITH_UI_QT)
     add_subdirectory(${MIKTEX_REL_CONSOLE_QT_DIR})
+endif()
 endif()
 
 ###############################################################################

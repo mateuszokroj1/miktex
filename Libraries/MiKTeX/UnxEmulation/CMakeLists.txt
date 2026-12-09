@@ -68,13 +68,15 @@ install(
         ${MIKTEX_HEADER_DESTINATION_DIR}/miktex
 )
 
-foreach(inc ${unx_includes})
-    install(FILES
-        ${CMAKE_CURRENT_BINARY_DIR}/include/${inc}
-    DESTINATION
-        ${MIKTEX_HEADER_DESTINATION_DIR}
-    )
-endforeach()
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+    foreach(inc ${unx_includes})
+        install(FILES
+            ${CMAKE_CURRENT_BINARY_DIR}/include/${inc}
+        DESTINATION
+            ${MIKTEX_HEADER_DESTINATION_DIR}
+        )
+    endforeach()
+endif()
 
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)

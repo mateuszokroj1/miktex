@@ -52,4 +52,6 @@ target_link_libraries(cfg
     miktex-popt-wrapper
 )
 
-install(TARGETS cfg DESTINATION ${MIKTEX_BINARY_DESTINATION_DIR})
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+    install(TARGETS cfg DESTINATION ${MIKTEX_BINARY_DESTINATION_DIR})
+endif()

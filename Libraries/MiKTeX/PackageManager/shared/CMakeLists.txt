@@ -87,6 +87,9 @@ endif()
 
 if(USE_SYSTEM_CURL)
   target_link_libraries(${mpm_dll_name} PRIVATE MiKTeX::Imported::CURL)
+  if(MIKTEX_NATIVE_WINDOWS)
+    target_link_libraries(${mpm_dll_name} PRIVATE Ws2_32)
+  endif()
 else()
   target_link_libraries(${mpm_dll_name} PRIVATE
     ${curl_dll_name}

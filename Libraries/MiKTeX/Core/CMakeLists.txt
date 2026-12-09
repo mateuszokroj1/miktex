@@ -99,7 +99,6 @@ set(headers_no_ext
     miktex/Core/StreamWriter
     miktex/Core/TemporaryDirectory
     miktex/Core/TemporaryFile
-    miktex/Core/Test
     miktex/Core/Text
     miktex/Core/Uri
     miktex/Core/Urls
@@ -111,6 +110,10 @@ set(headers_no_ext
     miktex/Core/less_icase_dos
     miktex/Core/vi/Version
 )
+
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+    list(APPEND headers_no_ext miktex/Core/Test)
+endif()
 
 if(MIKTEX_NATIVE_WINDOWS)
     list(APPEND headers_no_ext
@@ -184,7 +187,6 @@ set(public_headers_core
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/StructChecker.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/TemporaryDirectory.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/TemporaryFile.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/Test.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/Text.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/Uri.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/Utils.h
@@ -194,6 +196,12 @@ set(public_headers_core
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/hash_icase.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/less_icase_dos.h
 )
+
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+    list(APPEND public_headers_core
+        ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/Test.h
+    )
+endif()
 
 set(public_headers_c
     ${CMAKE_CURRENT_SOURCE_DIR}/include/miktex/Core/c/api.h
@@ -648,7 +656,9 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN TRUE)
 
 add_subdirectory(shared)
-add_subdirectory(test)
+if(BUILD_TESTING)
+    add_subdirectory(test)
+endif()
 
 if(WITH_STANDALONE_SETUP)
     add_subdirectory(static)

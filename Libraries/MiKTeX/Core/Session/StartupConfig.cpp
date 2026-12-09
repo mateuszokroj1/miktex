@@ -33,6 +33,7 @@
 #include "Session/SessionImpl.h"
 
 #if defined(MIKTEX_WINDOWS)
+#include <shlwapi.h>
 #  include "win/winRegistry.h"
 #endif
 

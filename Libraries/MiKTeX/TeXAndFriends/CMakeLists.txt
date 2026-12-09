@@ -212,23 +212,25 @@ add_subdirectory(shared)
 if(INSTALL_MIKTEX_HEADERS)
     install(
         FILES
-            include/miktex/TeXAndFriends/ETeXApp
+            ${CMAKE_CURRENT_BINARY_DIR}/include/miktex/TeXAndFriends/ETeXApp
             include/miktex/TeXAndFriends/ETeXApp.h
-            include/miktex/TeXAndFriends/MetafontApp
+            ${CMAKE_CURRENT_BINARY_DIR}/include/miktex/TeXAndFriends/MetafontApp
             include/miktex/TeXAndFriends/MetafontApp.h
-            include/miktex/TeXAndFriends/Prototypes
+            ${CMAKE_CURRENT_BINARY_DIR}/include/miktex/TeXAndFriends/Prototypes
             include/miktex/TeXAndFriends/Prototypes.h
-            include/miktex/TeXAndFriends/TeXApp
+            ${CMAKE_CURRENT_BINARY_DIR}/include/miktex/TeXAndFriends/TeXApp
             include/miktex/TeXAndFriends/TeXApp.h
-            include/miktex/TeXAndFriends/TeXMFApp
+            ${CMAKE_CURRENT_BINARY_DIR}/include/miktex/TeXAndFriends/TeXMFApp
             include/miktex/TeXAndFriends/TeXMFApp.h
-            include/miktex/TeXAndFriends/WebApp
+            ${CMAKE_CURRENT_BINARY_DIR}/include/miktex/TeXAndFriends/WebApp
             include/miktex/TeXAndFriends/WebApp.h
-            include/miktex/TeXAndFriends/WebAppInputLine
+            ${CMAKE_CURRENT_BINARY_DIR}/include/miktex/TeXAndFriends/WebAppInputLine
             include/miktex/TeXAndFriends/WebAppInputLine.h
         DESTINATION
             ${MIKTEX_HEADER_DESTINATION_DIR}/miktex/TeXAndFriends
     )
 endif()
 
-add_subdirectory(test)
+if(BUILD_TESTING)
+    add_subdirectory(test)
+endif()

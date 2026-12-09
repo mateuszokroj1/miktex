@@ -1,0 +1,59 @@
+{
+  "name": "miktex",
+  "version-string": "26.5.0",
+  "description": "MiKTeX libraries",
+  "dependencies": [
+    "apr",
+    "apr-util",
+    "boost-locale",
+    "bzip2",
+    "cairo",
+    "curl",
+    "expat",
+    "fmt",
+    "fontconfig",
+    "freetype",
+    "fribidi",
+    {
+      "name": "getopt-win32",
+      "platform": "windows"
+    },
+    {
+      "name": "gettext",
+      "host": true,
+      "features": [
+        "tools"
+      ]
+    },
+    "graphite2",
+    {
+      "name": "harfbuzz",
+      "features": [
+        "icu"
+      ]
+    },
+    "hunspell",
+    {
+      "name": "libgd",
+      "default-features": false
+    },
+    "libjpeg-turbo",
+    "liblzma",
+    "libmspack",
+    "libpng",
+    "libpopt",
+    "log4cxx",
+    "nlohmann-json",
+    "openssl",
+    "pixman",
+    {
+      "name": "poppler",
+      "features": [
+        "private-api"
+      ]
+    },
+    "uriparser",
+    "zlib",
+    "zziplib"
+  ]
+}

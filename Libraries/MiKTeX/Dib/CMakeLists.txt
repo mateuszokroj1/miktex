@@ -81,35 +81,39 @@ else()
   target_link_libraries(${dib_dll_name} PRIVATE ${fmt_dll_name})
 endif()
 
-set(chunkdib_sources chunkdib.cpp)
+if(NOT MIKTEX_VCPKG_PACKAGE_ONLY)
+  set(chunkdib_sources chunkdib.cpp)
 
-if(MIKTEX_NATIVE_WINDOWS)
-  list(APPEND chunkdib_sources
-    ${MIKTEX_COMMON_MANIFEST}
+  if(MIKTEX_NATIVE_WINDOWS)
+    list(APPEND chunkdib_sources
+      ${MIKTEX_COMMON_MANIFEST}
+    )
+  endif()
+
+  add_executable(chunkdib ${chunkdib_sources})
+
+  set_property(TARGET chunkdib PROPERTY FOLDER ${MIKTEX_CURRENT_FOLDER})
+
+  add_dependencies(chunkdib ${dib_dll_name})
+
+  target_link_libraries(chunkdib
+    ${app_dll_name}
+    ${core_dll_name}
+    ${dib_dll_name}
+    ${getopt_dll_name}
+    miktex-popt-wrapper
   )
+
+  if (USE_SYSTEM_FMT)
+    target_link_libraries(chunkdib MiKTeX::Imported::FMT)
+  else()
+    target_link_libraries(chunkdib ${fmt_dll_name})
+  endif()
+
+  install(TARGETS chunkdib DESTINATION "${MIKTEX_BINARY_DESTINATION_DIR}")
 endif()
 
-add_executable(chunkdib ${chunkdib_sources})
-
-set_property(TARGET chunkdib PROPERTY FOLDER ${MIKTEX_CURRENT_FOLDER})
-
-add_dependencies(chunkdib ${dib_dll_name})
-
-target_link_libraries(chunkdib
-  ${app_dll_name}
-  ${core_dll_name}
-  ${dib_dll_name}
-  ${getopt_dll_name}
-  miktex-popt-wrapper
-)  
-
-if (USE_SYSTEM_FMT)
-  target_link_libraries(chunkdib MiKTeX::Imported::FMT)
-else()
-  target_link_libraries(chunkdib ${fmt_dll_name})
-endif()
-
-install(TARGETS ${dib_dll_name} chunkdib
+install(TARGETS ${dib_dll_name}
     ARCHIVE DESTINATION "${MIKTEX_LIBRARY_DESTINATION_DIR}"
     LIBRARY DESTINATION "${MIKTEX_LIBRARY_DESTINATION_DIR}"
     RUNTIME DESTINATION "${MIKTEX_BINARY_DESTINATION_DIR}"

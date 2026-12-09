@@ -25,15 +25,6 @@ set(md5_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/source/md5.h
 )
 
-if(INSTALL_MIKTEX_HEADERS)
-    install(
-        FILES
-            ${CMAKE_CURRENT_SOURCE_DIR}/source/miktex-md5.h
-        DESTINATION
-            ${MIKTEX_HEADER_DESTINATION_DIR}
-    )
-endif()
-
 configure_file(
     miktex-md5-version.h.in
     ${CMAKE_CURRENT_BINARY_DIR}/miktex-md5-version.h
